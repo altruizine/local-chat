@@ -149,10 +149,17 @@ private fun codeFenceComponent(highlight: Boolean): MarkdownComponent = { model 
                 }
             }
             HorizontalDivider(color = colors.border)
+            // MarkdownHighlightedCodeFence already scrolls horizontally; only the
+            // plain streaming Text branch needs an outer scroll container.
+            val scrollModifier = if (highlight) {
+                Modifier
+            } else {
+                Modifier.horizontalScroll(rememberScrollState())
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
+                    .then(scrollModifier)
                     .padding(horizontal = 14.dp, vertical = 12.dp),
             ) {
                 if (highlight) {
@@ -195,10 +202,10 @@ private val fullComponents = markdownComponents(
                 .fillMaxWidth()
                 .padding(vertical = 6.dp),
         ) {
+            // MarkdownHighlightedCodeBlock applies its own horizontal scrolling.
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .padding(14.dp),
             ) {
                 MarkdownHighlightedCodeBlock(

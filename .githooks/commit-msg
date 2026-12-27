@@ -1,0 +1,210 @@
+#!/usr/bin/env python3
+"""Validate the flowing-policy commit-message profile."""
+
+from __future__ import annotations
+
+import re
+import sys
+import tomllib
+from pathlib import Path
+
+
+TRAILER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*[:=][ \t]+\S")
+FENCE = re.compile(
+    r"^(?:(?: {0,3}> ?)|(?: {0,3}(?:[-+*]|\d+[.)])\s+))* {0,3}(?P<marker>`{3,}|~{3,})"
+)
+CONTAINER_PREFIX = re.compile(r"^(?:[ \t]*(?:(?:[-+*]|\d+[.)])\s+|>\s*))*$")
+INDENTED_CODE = re.compile(
+    r"^(?:(?: {0,3}> ?)|(?: {0,3}(?:[-+*]|\d+[.)])\s+))*(?: {4,}|\t)"
+)
+TABLE_DELIMITER_CELL = re.compile(r"^:?-+:?$")
+
+
+def fail(message: str) -> None:
+    print(f"flowing commit-message validation failed: {message}", file=sys.stderr)
+    raise SystemExit(1)
+
+
+def load_widths(repository: Path) -> tuple[int, int]:
+    try:
+        config = tomllib.loads((repository / ".flowing.toml").read_text())
+        commit = config["commit"]
+        subject_width = commit["subject_width"]
+        body_width = commit["body_width"]
+    except (OSError, KeyError, TypeError, tomllib.TOMLDecodeError) as error:
+        fail(f"cannot read .flowing.toml: {error}")
+    if (
+        not isinstance(subject_width, int)
+        or isinstance(subject_width, bool)
+        or subject_width < 1
+        or not isinstance(body_width, int)
+        or isinstance(body_width, bool)
+        or body_width < 1
+    ):
+        fail("commit widths in .flowing.toml must be positive integers")
+    return subject_width, body_width
+
+
+def trailer_start(lines: list[str]) -> int:
+    """Return the first line of a terminal Git trailer block, if one exists."""
+    end = len(lines)
+    while end > 0 and not lines[end - 1]:
+        end -= 1
+    start = end
+    while start > 0 and lines[start - 1]:
+        start -= 1
+    candidate = lines[start:end]
+    if candidate and all(TRAILER.match(line) or line.startswith((" ", "\t")) for line in candidate):
+        return start
+    return len(lines)
+
+
+def is_unbreakable_overflow(line: str, width: int) -> bool:
+    tokens = list(re.finditer(r"\S+", line))
+    long_tokens = [token for token in tokens if len(token.group()) > width]
+    if len(long_tokens) != 1:
+        return False
+    token = long_tokens[0]
+    return token.end() == len(line.rstrip()) and bool(CONTAINER_PREFIX.fullmatch(line[: token.start()]))
+
+
+def has_unquoted_backslash_n(line: str) -> bool:
+    content_start = 0
+    opening_start: int | None = None
+    opening_length = 0
+    for delimiter in re.finditer(r"`+", line):
+        backslashes = len(line[: delimiter.start()]) - len(line[: delimiter.start()].rstrip("\\"))
+        if backslashes % 2:
+            continue
+        if opening_start is None:
+            if r"\n" in line[content_start : delimiter.start()]:
+                return True
+            opening_start = delimiter.start()
+            opening_length = len(delimiter.group())
+        elif len(delimiter.group()) == opening_length:
+            opening_start = None
+        content_start = delimiter.end()
+    if opening_start is not None:
+        return r"\n" in line[opening_start:]
+    return r"\n" in line[content_start:]
+
+
+def table_cells(line: str) -> list[str] | None:
+    """Return unescaped-pipe-separated cells for a Markdown table row."""
+    content = line.strip()
+    if not re.search(r"(?<!\\)\|", content):
+        return None
+    if content.startswith("|"):
+        content = content[1:]
+    if re.search(r"(?<!\\)\|$", content):
+        content = content[:-1]
+    return [cell.strip() for cell in re.split(r"(?<!\\)\|", content)]
+
+
+def table_columns(header: str, delimiter: str) -> int:
+    """Return a table's column count when header and delimiter form a table."""
+    header_cells = table_cells(header)
+    delimiter_cells = table_cells(delimiter)
+    if (
+        header_cells is None
+        or delimiter_cells is None
+        or len(header_cells) != len(delimiter_cells)
+        or not all(TABLE_DELIMITER_CELL.fullmatch(cell) for cell in delimiter_cells)
+    ):
+        return 0
+    return len(header_cells)
+
+
+def is_table_row(line: str, columns: int) -> bool:
+    cells = table_cells(line)
+    return cells is not None and len(cells) == columns
+
+
+def reject_unquoted_backslash_n(line: str, description: str) -> None:
+    if has_unquoted_backslash_n(line):
+        fail(f"{description} contains unquoted \\n; quote it with matching backticks")
+
+
+def validate_body(lines: list[str], width: int, offset: int) -> None:
+    fence_marker: str | None = None
+    inline_marker: int | None = None
+    inline_start = 0
+    table_column_count = 0
+    for line_index, line in enumerate(lines):
+        index = line_index + offset
+        fence = FENCE.match(line)
+        if fence:
+            marker = fence.group("marker")
+            if fence_marker is None:
+                fence_marker = marker
+            elif (
+                marker[0] == fence_marker[0]
+                and len(marker) >= len(fence_marker)
+                and not line[fence.end() :].strip()
+            ):
+                fence_marker = None
+            table_column_count = 0
+            continue
+        if fence_marker is not None or INDENTED_CODE.match(line):
+            table_column_count = 0
+            continue
+        for delimiter in re.finditer(r"`+", line):
+            backslashes = len(line[: delimiter.start()]) - len(line[: delimiter.start()].rstrip("\\"))
+            if backslashes % 2:
+                continue
+            length = len(delimiter.group())
+            if inline_marker is None:
+                inline_marker = length
+                inline_start = index
+            elif length == inline_marker:
+                if inline_start != index:
+                    fail(f"inline code span crosses body lines {inline_start}-{index}")
+                inline_marker = None
+        reject_unquoted_backslash_n(line, f"body line {index}")
+        table_row = False
+        if table_column_count and is_table_row(line, table_column_count):
+            table_row = True
+        else:
+            table_column_count = 0
+            if line_index + 1 < len(lines):
+                table_column_count = table_columns(line, lines[line_index + 1])
+                table_row = bool(table_column_count)
+        if len(line) > width and not table_row and not is_unbreakable_overflow(line, width):
+            fail(f"body line {index} exceeds {width} Unicode code points")
+
+
+def validate_trailers(lines: list[str], offset: int) -> None:
+    for index, line in enumerate(lines, start=offset):
+        reject_unquoted_backslash_n(line, f"trailer line {index}")
+
+
+def main() -> None:
+    if sys.version_info < (3, 11):
+        fail("Python 3.11 or later is required")
+    if len(sys.argv) != 2:
+        fail("expected the commit-message file path")
+    message_path = Path(sys.argv[1])
+    repository = Path.cwd()
+    subject_width, body_width = load_widths(repository)
+    lines = message_path.read_text().splitlines()
+    while lines and not lines[-1]:
+        lines.pop()
+    if not lines or not lines[0]:
+        fail("a nonempty subject is required")
+    reject_unquoted_backslash_n(lines[0], "subject")
+    if len(lines[0]) > subject_width:
+        fail(f"subject exceeds {subject_width} Unicode code points; rewrite it")
+    if len(lines) == 1:
+        return
+    if lines[1] != "":
+        fail("body or trailers must follow the subject after one blank line")
+    if len(lines) == 2 or not lines[2]:
+        fail("exactly one blank line must separate the subject and body")
+    trailers_at = trailer_start(lines[2:])
+    body_end = 2 + trailers_at
+    validate_body(lines[2:body_end], body_width, 3)
+    validate_trailers(lines[body_end:], body_end + 1)
+
+
+if __name__ == "__main__":
+    main()

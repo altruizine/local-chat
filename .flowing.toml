@@ -1,0 +1,7 @@
+[markdown]
+width = 72
+exclude = []
+
+[commit]
+subject_width = 72
+body_width = 72

@@ -1,0 +1,56 @@
+#!/bin/sh
+set -eu
+
+usage() {
+  echo "usage: $0 <branch> [base-ref]" >&2
+  exit 2
+}
+
+if [ $# -lt 1 ] || [ $# -gt 2 ]; then
+  usage
+fi
+
+branch=$1
+base=${2:-upstream/main}
+
+main_root=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
+if [ -z "$main_root" ]; then
+  echo "error: could not determine primary worktree" >&2
+  exit 1
+fi
+
+repo_name=$(basename "$main_root")
+parent_dir=$(dirname "$main_root")
+slug=$(printf '%s' "$branch" | sed 's#[^A-Za-z0-9._-]#-#g')
+worktree_path="$parent_dir/$repo_name-$slug"
+
+if [ -e "$worktree_path" ]; then
+  echo "error: $worktree_path already exists" >&2
+  exit 1
+fi
+
+git -C "$main_root" fetch upstream --quiet
+
+if git -C "$main_root" show-ref --verify --quiet "refs/heads/$branch"; then
+  git -C "$main_root" worktree add "$worktree_path" "$branch"
+else
+  git -C "$main_root" worktree add -b "$branch" "$worktree_path" "$base"
+fi
+
+link_overlay() {
+  src=$1
+  rel=$2
+  if [ -e "$main_root/$src" ]; then
+    mkdir -p "$(dirname "$worktree_path/$rel")"
+    ln -s "$main_root/$src" "$worktree_path/$rel"
+  fi
+}
+
+link_overlay AGENTS.md AGENTS.md
+link_overlay docs/agents docs/agents
+link_overlay .flowing.toml .flowing.toml
+link_overlay .githooks .githooks
+link_overlay .scratch .scratch
+link_overlay local.properties local.properties
+
+echo "$worktree_path"

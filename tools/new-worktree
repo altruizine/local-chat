@@ -32,9 +32,10 @@ fi
 git -C "$main_root" fetch upstream --quiet
 
 if git -C "$main_root" show-ref --verify --quiet "refs/heads/$branch"; then
-  git -C "$main_root" worktree add "$worktree_path" "$branch"
+  git -C "$main_root" worktree add --quiet "$worktree_path" "$branch" >&2
 else
-  git -C "$main_root" worktree add -b "$branch" "$worktree_path" "$base"
+  git -C "$main_root" worktree add --quiet --no-track -b "$branch" \
+    "$worktree_path" "$base" >&2
 fi
 
 link_overlay() {

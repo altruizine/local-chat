@@ -88,3 +88,6 @@ scrollable.
 - The SearXNG request/rate-limit feature itself; this ticket is only the
   rendering crash.
 - Broader markdown rendering refactors.
+
+Implemented in `0c02695` and opened upstream PR
+[#22](https://github.com/haydenkz/local-chat/pull/22).

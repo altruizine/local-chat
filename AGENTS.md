@@ -33,6 +33,8 @@ branch. They must never appear in upstream pull requests.
 - Before pushing or updating a PR branch, rebase it onto current
   upstream: `git fetch upstream && git rebase upstream/main`.
 - Never `git add -f` or otherwise commit the symlinked overlay files on
-  a PR branch. Change `.scratch/` tickets through the shared symlink and
-  commit those changes on `main`.
+  a PR branch. The overlay is ignored per worktree through
+  `tools/worktree-overlay.exclude`; normal `git add` works on `main` for
+  new tickets and setup files. Change `.scratch/` tickets through the
+  shared symlink and commit those changes on `main`.
 - `local.properties` is machine-specific and remains ignored.

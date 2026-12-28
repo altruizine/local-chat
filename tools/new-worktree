@@ -38,6 +38,14 @@ else
     "$worktree_path" "$base" >&2
 fi
 
+# Ignore the overlay only in linked worktrees, leaving main's normal git add
+# behavior intact for tracked setup files and new tickets.
+git -C "$main_root" config extensions.worktreeConfig true
+if [ -f "$main_root/tools/worktree-overlay.exclude" ]; then
+  git -C "$worktree_path" config --worktree core.excludesFile \
+    "$main_root/tools/worktree-overlay.exclude"
+fi
+
 link_overlay() {
   src=$1
   rel=$2

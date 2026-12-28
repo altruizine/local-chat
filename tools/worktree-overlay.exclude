@@ -1,0 +1,7 @@
+# Local workflow overlay symlinks in linked worktrees.
+# Tracked copies live on main; PR branches must never commit these paths.
+AGENTS.md
+docs/agents
+.flowing.toml
+.githooks
+.scratch

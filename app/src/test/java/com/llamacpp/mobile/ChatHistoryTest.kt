@@ -9,6 +9,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -60,6 +61,28 @@ class ChatHistoryTest {
         val messages = buildRequestMessages(history, system = "Be brief.")
         assertEquals(listOf("system", "user"), messages.map { it.role })
         assertEquals(JsonPrimitive("Be brief."), messages.first().content)
+    }
+
+    @Test
+    fun harnessDateMessagesReachWireInOrderWhileLegacySystemRowsStayFiltered() {
+        val history = listOf(
+            ChatMessage(role = ChatRole.System, content = "legacy stored prompt"),
+            ChatMessage(role = ChatRole.Harness, content = "Today is Friday, 1 January 2027."),
+            ChatMessage(role = ChatRole.User, content = "hello"),
+            ChatMessage(role = ChatRole.Assistant, content = "hi"),
+            ChatMessage(role = ChatRole.Harness, content = "Today is Saturday, 2 January 2027."),
+            ChatMessage(role = ChatRole.User, content = "next day"),
+        )
+        val messages = buildRequestMessages(history, system = "Be brief.")
+        assertEquals(
+            listOf("system", "system", "user", "assistant", "system", "user"),
+            messages.map { it.role },
+        )
+        assertEquals(JsonPrimitive("Be brief."), messages[0].content)
+        assertEquals(JsonPrimitive("Today is Friday, 1 January 2027."), messages[1].content)
+        assertEquals(JsonPrimitive("Today is Saturday, 2 January 2027."), messages[4].content)
+        assertEquals(1, messages.count { it.content == JsonPrimitive("Be brief.") })
+        assertFalse(messages.any { it.content == JsonPrimitive("legacy stored prompt") })
     }
 
     @Test

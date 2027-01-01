@@ -26,11 +26,27 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import java.time.Instant
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.UUID
+
+private val dateMessageFormat: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.ENGLISH)
+
+internal fun formatDateMessage(now: ZonedDateTime): String =
+    "Today is ${now.format(dateMessageFormat)}."
+
+internal fun shouldInsertDateMessage(lastDateMessageAt: Instant?, now: ZonedDateTime): Boolean =
+    lastDateMessageAt == null ||
+        now.toLocalDate().isAfter(lastDateMessageAt.atZone(now.zone).toLocalDate())
 
 class ChatRepository(
     private val dao: ChatDao,
     private val json: Json,
+    private val transactionRunner: suspend (suspend () -> Long) -> Long = { block -> block() },
+    private val nowProvider: () -> ZonedDateTime = { ZonedDateTime.now() },
 ) {
     fun conversations(serverId: String): Flow<List<Conversation>> =
         dao.conversations(serverId).map { list -> list.map { it.toDomain() } }
@@ -56,6 +72,11 @@ class ChatRepository(
                     ChatRole.Assistant -> {
                         if (msg.content.isNotBlank()) {
                             append("## Assistant\n\n").append(msg.content.trim()).append("\n\n")
+                        }
+                    }
+                    ChatRole.Harness -> {
+                        if (msg.content.isNotBlank()) {
+                            append("_").append(msg.content.trim()).append("_\n\n")
                         }
                     }
                     else -> Unit
@@ -98,6 +119,34 @@ class ChatRepository(
 
     suspend fun insertMessage(message: ChatMessage): Long =
         dao.insertMessageAndTouch(message.toEntity(json), System.currentTimeMillis())
+
+    /**
+     * Inserts a user message, first appending a persisted harness date message when
+     * this is the conversation's first user message or the local calendar day has
+     * advanced since the previous date message. The text is fixed once written.
+     */
+    suspend fun insertUserMessage(message: ChatMessage): Long {
+        require(message.role == ChatRole.User) { "insertUserMessage expects a user message" }
+        val now = nowProvider()
+        val nowMillis = now.toInstant().toEpochMilli()
+        return transactionRunner {
+            val lastDateMessageAt = dao
+                .lastMessageCreatedAt(message.conversationId, ChatRole.Harness.wire)
+                ?.let(Instant::ofEpochMilli)
+            val dateMessageEntity = if (shouldInsertDateMessage(lastDateMessageAt, now)) {
+                ChatMessage(
+                    conversationId = message.conversationId,
+                    role = ChatRole.Harness,
+                    content = formatDateMessage(now),
+                    createdAt = nowMillis,
+                ).toEntity(json)
+            } else {
+                null
+            }
+            val userEntity = message.copy(createdAt = nowMillis).toEntity(json)
+            dao.insertUserMessageWithDateMessage(dateMessageEntity, userEntity, nowMillis)
+        }
+    }
 
     suspend fun updateMessage(message: ChatMessage) = dao.updateMessage(message.toEntity(json))
 
@@ -269,6 +318,13 @@ internal fun buildRequestMessages(history: List<ChatMessage>, system: String): L
                 ChatMessageDto(
                     role = message.role.wire,
                     content = if (message.images.isNotEmpty()) contentFor(message) else JsonPrimitive(message.content),
+                ),
+            )
+
+            ChatRole.Harness -> add(
+                ChatMessageDto(
+                    role = ChatRole.System.wire,
+                    content = JsonPrimitive(message.content),
                 ),
             )
 

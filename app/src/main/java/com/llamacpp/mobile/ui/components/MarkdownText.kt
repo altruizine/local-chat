@@ -205,6 +205,7 @@ private val markdownTableComponent: MarkdownComponent = { model ->
                 header = header,
                 tableWidth = tableWidth,
                 style = style,
+                verticalAlignment = Alignment.Top,
                 maxLines = Int.MAX_VALUE,
                 overflow = TextOverflow.Clip,
             )
@@ -215,6 +216,7 @@ private val markdownTableComponent: MarkdownComponent = { model ->
                 header = row,
                 tableWidth = tableWidth,
                 style = style,
+                verticalAlignment = Alignment.Top,
                 maxLines = Int.MAX_VALUE,
                 overflow = TextOverflow.Clip,
             )

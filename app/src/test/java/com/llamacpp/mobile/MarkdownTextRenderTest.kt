@@ -111,17 +111,57 @@ class MarkdownTextRenderTest {
         assertMarkdownTableCellsWrap { content -> StreamingMarkdownText(content = content) }
     }
 
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun finishedMarkdownTableCellsAlignContentToTop() {
+        assertMarkdownTableCellsAlignToTop { content -> MarkdownText(content = content) }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun streamingMarkdownTableCellsAlignContentToTop() {
+        assertMarkdownTableCellsAlignToTop { content -> StreamingMarkdownText(content = content) }
+    }
+
+    private fun assertMarkdownTableCellsAlignToTop(render: @Composable (String) -> Unit) {
+        composeRule.setContent {
+            LlamaChatTheme {
+                Box(Modifier.width(narrowTableWidth)) {
+                    render(markdownTableContent)
+                }
+            }
+        }
+        waitForText(longTableCellMarker)
+        composeRule.waitForIdle()
+
+        assertTrue(
+            "Expected long header to wrap taller than short header",
+            textHeight(longTableHeader) > textHeight("Key") * wrapHeightRatio,
+        )
+        assertTrue(
+            "Expected long cell to wrap taller than short cell",
+            textHeight(longTableCellMarker) > textHeight("v1") * wrapHeightRatio,
+        )
+        assertTopAligned("Key", longTableHeader)
+        assertTopAligned("v1", longTableCellMarker)
+    }
+
+    private fun assertTopAligned(shortText: String, tallText: String) {
+        val shortTop = textBounds(shortText).top
+        val tallTop = textBounds(tallText).top
+        assertEquals(
+            "Expected '$shortText' to align to the top of '$tallText' ($shortTop px vs $tallTop px)",
+            tallTop,
+            shortTop,
+            1f,
+        )
+    }
+
     private fun assertMarkdownTableCellsWrap(render: @Composable (String) -> Unit) {
-        val longHeader = "A long header label that contains enough words to wrap across " +
-            "multiple lines"
-        val longCellMarkdown = "This **data** `cell` has enough text to wrap across several " +
-            "lines on a narrow phone screen."
-        val longCellMarker = "has enough text to wrap across several lines"
-        val content = """
-            | Key | $longHeader |
-            | --- | --- |
-            | v1 | $longCellMarkdown |
-        """.trimIndent()
+        val longHeader = longTableHeader
+        val longCellMarkdown = longTableCellMarkdown
+        val longCellMarker = longTableCellMarker
+        val content = markdownTableContent
 
         composeRule.setContent {
             LlamaChatTheme {
@@ -238,6 +278,17 @@ class MarkdownTextRenderTest {
         val defaultTableCellWidth = 160.dp
         val defaultTableCellPadding = 16.dp
         const val wrapHeightRatio = 1.5f
+
+        const val longTableHeader = "A long header label that contains enough words to wrap " +
+            "across multiple lines"
+        const val longTableCellMarkdown = "This **data** `cell` has enough text to wrap across " +
+            "several lines on a narrow phone screen."
+        const val longTableCellMarker = "has enough text to wrap across several lines"
+        val markdownTableContent = """
+            | Key | $longTableHeader |
+            | --- | --- |
+            | v1 | $longTableCellMarkdown |
+        """.trimIndent()
 
         val yamlFence = """
             ```yaml

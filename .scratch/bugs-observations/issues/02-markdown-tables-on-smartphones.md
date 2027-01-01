@@ -92,11 +92,13 @@ hard to use on phone screens.
 
 Table header and data cells wrap across as many lines as needed so their
 full text is visible, with no ellipsis or truncation. Rows grow in
-height to fit their wrapped cells. The existing table styling, colors,
-corner shape, dividers, and inline cell formatting are preserved. Wide
-tables continue to scroll horizontally; the existing `160.dp` cell width
-and `16.dp` cell padding remain unchanged. The same behavior applies to
-finished messages and streaming markdown tails.
+height to fit their wrapped cells, and each cell's content is aligned to
+the top of the cell rather than vertically centered, so short cells line
+up with the top of taller wrapped cells. The existing table styling,
+colors, corner shape, dividers, and inline cell formatting are
+preserved. Wide tables continue to scroll horizontally; the existing
+`160.dp` cell width and `16.dp` cell padding remain unchanged. The same
+behavior applies to finished messages and streaming markdown tails.
 
 **Key interfaces:**
 
@@ -108,7 +110,8 @@ finished messages and streaming markdown tails.
 - `MarkdownTableHeader` and `MarkdownTableRow` — call them with
   `maxLines = Int.MAX_VALUE` and `overflow = TextOverflow.Clip` (or an
   equivalent non-ellipsizing setting) with wrapping enabled, so cell
-  text is never truncated.
+  text is never truncated, and with `verticalAlignment = Alignment.Top`
+  so cell content aligns to the top of the cell.
 - Share the custom table component between the finished and streaming
   markdown rendering paths.
 
@@ -118,6 +121,8 @@ finished messages and streaming markdown tails.
   multiple lines without an ellipsis or other truncation.
 - [ ] Both header cells and data cells wrap, and rows expand vertically
   to accommodate them.
+- [ ] Cell content in header and data rows aligns to the top of the row,
+  so short cells line up with the top of taller wrapped cells.
 - [ ] Wide tables retain horizontal scrolling; cell width and padding
   stay at their existing defaults.
 - [ ] Existing table styling and inline markdown formatting inside cells
@@ -126,6 +131,8 @@ finished messages and streaming markdown tails.
 - [ ] A Compose/Robolectric regression test renders a narrow-screen
   table containing long and short cells and verifies that the long cell
   wraps instead of staying at single-line height.
+- [ ] A Compose/Robolectric regression test verifies that short cells in
+  rows with taller wrapped cells align to the top of the cell.
 - [ ] Existing unit tests pass and code block rendering is unchanged.
 
 **Out of scope:**

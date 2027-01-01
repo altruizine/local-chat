@@ -22,7 +22,11 @@ app makes one final request without tools; if that still produces no
 answer, the chat shows
 `Stopped after 12 tool calls without a final answer.` The number of tool
 calls in a single iteration does not affect the cap — the limit is on
-loop iterations, not individual tool invocations.
+loop iterations, not individual tool invocations or parallel tool calls
+within one iteration. The work log counts every individual `ToolCall`,
+so a run with two parallel calls per iteration can show 24 executed tool
+calls when the 12-iteration cap is reached. The error message calls the
+limit "tool calls" even though it counts iterations.
 
 There is no setting to change this value.
 
@@ -36,6 +40,10 @@ Allow the user to raise the limit and to disable it entirely.
   generation setting) and how it is presented.
 - Whether "unlimited" removes the cap or keeps a very large safety
   limit.
+- Whether the limit counts assistant tool-calling iterations (current
+  behavior: one pass counts once even if it requests several parallel
+  tool calls) or individual tool invocations, and whether the
+  user-facing error wording should match that unit.
 - Whether the limit is global or per-conversation/per-model.
 - What happens to the final no-tools fallback when unlimited is
   selected.

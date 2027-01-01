@@ -26,12 +26,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
-import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
 import java.util.UUID
-
-private val dateTimeFormat: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy, HH:mm z")
 
 class ChatRepository(
     private val dao: ChatDao,
@@ -236,7 +231,6 @@ internal fun buildRequestMessages(history: List<ChatMessage>, system: String): L
         add(ChatMessageDto(ChatRole.System.wire, JsonPrimitive(system)))
     }
     val nonSystem = history.filter { it.role != ChatRole.System }
-    val lastUserIndex = nonSystem.indexOfLast { it.role == ChatRole.User }
     nonSystem.forEachIndexed { index, message ->
         when (message.role) {
             ChatRole.Tool -> add(
@@ -256,16 +250,16 @@ internal fun buildRequestMessages(history: List<ChatMessage>, system: String): L
                     message.content.isBlank() && toolCalls.isNotEmpty() -> null
                     else -> JsonPrimitive(message.content)
                 }
-                // Preserve reasoning_content on assistant tool_calls within the active turn
-                // so interleaved-thinking models (DeepSeek, Qwen 3/3.5+, GLM, llama.cpp) keep context & KV cache.
-                val preserveReasoning = index > lastUserIndex &&
-                    toolCalls.isNotEmpty() &&
-                    message.reasoning.isNotBlank()
+                // Keep historical assistant rendering independent of turn position so the
+                // cached prompt prefix never changes when a turn ends. Templates that render
+                // reasoning_content (DeepSeek, Qwen 3/3.5+, GLM, llama.cpp) need it on every
+                // stored assistant message. Trade-off: always resending reasoning grows the
+                // prompt for every stored turn, which is accepted to keep the prefix stable.
                 add(
                     ChatMessageDto(
                         role = message.role.wire,
                         content = content,
-                        reasoningContent = if (preserveReasoning) message.reasoning else null,
+                        reasoningContent = message.reasoning.takeIf { it.isNotBlank() },
                         toolCalls = toolCalls.takeIf { it.isNotEmpty() }?.map { it.toDto() },
                     ),
                 )
@@ -350,15 +344,13 @@ private fun contentFor(message: ChatMessage) =
     }
 
 /**
- * When tools are enabled, prepend the current date and time so the model can
- * interpret relative wording ("today", "latest", "last week") — essential for
- * answering things like "who won the last F1 race" after a web search.
+ * When tools are enabled, prepend static tool-use guidance. This sits at the very
+ * start of every request, so it must never contain wall-clock values: mutable
+ * prefixes invalidate the server's prompt cache. Current date context belongs in
+ * the append-only conversation history (harness date messages) instead.
  */
 internal fun buildSystemPrompt(systemPrompt: String, toolsEnabled: Boolean): String = buildString {
     if (toolsEnabled) {
-        append("Current date and time: ")
-            .append(ZonedDateTime.now().format(dateTimeFormat))
-            .append(". Use this to interpret relative dates such as \"today\", \"latest\" or \"last week\".\n\n")
         append("When a tool is needed, call it directly and keep going; do not narrate between tool calls. ")
             .append("Only write your final answer once you have everything you need.\n\n")
     }

@@ -105,24 +105,58 @@ class ChatHistoryTest {
     }
 
     @Test
-    fun preservesReasoningOnlyOnActiveTurnToolCallsAndNormalizesBlankArgs() {
-        val prevCall = ToolCall(id = "old-1", name = "get_current_time", arguments = "")
+    fun preservesReasoningConsistentlyAcrossTurns() {
         val activeCall = ToolCall(id = "cur-1", name = "get_current_time", arguments = "   ")
-        val history = listOf(
-            ChatMessage(role = ChatRole.User, content = "earlier"),
-            ChatMessage(role = ChatRole.Assistant, content = "", reasoning = "old thought", toolCalls = listOf(prevCall)),
-            ChatMessage(role = ChatRole.Tool, content = "10:00", toolCallId = "old-1", toolName = "get_current_time"),
-            ChatMessage(role = ChatRole.Assistant, content = "It was 10:00."),
+        val history = previousTurnWithReasoning() + listOf(
             ChatMessage(role = ChatRole.User, content = "what time now?"),
             ChatMessage(role = ChatRole.Assistant, content = "", reasoning = "active thought", toolCalls = listOf(activeCall)),
             ChatMessage(role = ChatRole.Tool, content = "10:05", toolCallId = "cur-1", toolName = "get_current_time"),
         )
         val wire = buildRequestMessages(history, system = "")
         val oldAssistant = wire[1]
+        val finalAssistant = wire[3]
         val activeAssistant = wire[5]
-        assertNull("prior turn reasoning should not be resent", oldAssistant.reasoningContent)
-        assertEquals("{}", oldAssistant.toolCalls?.single()?.function?.arguments)
+        assertEquals("old thought", oldAssistant.reasoningContent)
+        assertEquals("answer thought", finalAssistant.reasoningContent)
         assertEquals("active thought", activeAssistant.reasoningContent)
-        assertEquals("{}", activeAssistant.toolCalls?.single()?.function?.arguments)
+    }
+
+    @Test
+    fun normalizesBlankToolArguments() {
+        val prevCall = ToolCall(id = "old-1", name = "get_current_time", arguments = "")
+        val activeCall = ToolCall(id = "cur-1", name = "get_current_time", arguments = "   ")
+        val history = listOf(
+            ChatMessage(role = ChatRole.User, content = "earlier"),
+            ChatMessage(role = ChatRole.Assistant, content = "", toolCalls = listOf(prevCall)),
+            ChatMessage(role = ChatRole.Tool, content = "10:00", toolCallId = "old-1", toolName = "get_current_time"),
+            ChatMessage(role = ChatRole.User, content = "what time now?"),
+            ChatMessage(role = ChatRole.Assistant, content = "", toolCalls = listOf(activeCall)),
+            ChatMessage(role = ChatRole.Tool, content = "10:05", toolCallId = "cur-1", toolName = "get_current_time"),
+        )
+        val wire = buildRequestMessages(history, system = "")
+        assertEquals("{}", wire[1].toolCalls?.single()?.function?.arguments)
+        assertEquals("{}", wire[4].toolCalls?.single()?.function?.arguments)
+    }
+
+    @Test
+    fun assistantRenderingDoesNotChangeWhenANewTurnStarts() {
+        val history = previousTurnWithReasoning()
+        val before = buildRequestMessages(history, system = "")
+        val after = buildRequestMessages(
+            history + ChatMessage(role = ChatRole.User, content = "next question"),
+            system = "",
+        )
+        assertEquals(before, after.take(before.size))
+        assertEquals("answer thought", after[3].reasoningContent)
+    }
+
+    @Test
+    fun blankAssistantKeepsNullReasoning() {
+        val history = listOf(
+            user,
+            ChatMessage(role = ChatRole.Assistant, content = "answer", reasoning = "   "),
+        )
+        val assistant = buildRequestMessages(history, system = "").last()
+        assertNull(assistant.reasoningContent)
     }
 }

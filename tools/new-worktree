@@ -19,15 +19,29 @@ if [ -z "$main_root" ]; then
   exit 1
 fi
 
-repo_name=$(basename "$main_root")
-parent_dir=$(dirname "$main_root")
+worktree_root="$main_root/.worktrees"
 slug=$(printf '%s' "$branch" | sed 's#[^A-Za-z0-9._-]#-#g')
-worktree_path="$parent_dir/$repo_name-$slug"
+worktree_path="$worktree_root/$slug"
 
 if [ -e "$worktree_path" ]; then
   echo "error: $worktree_path already exists" >&2
   exit 1
 fi
+
+common_dir=$(git -C "$main_root" rev-parse --git-common-dir)
+case "$common_dir" in
+  /*) ;;
+  *) common_dir="$main_root/$common_dir" ;;
+esac
+exclude_file="$common_dir/info/exclude"
+mkdir -p "$(dirname "$exclude_file")"
+touch "$exclude_file"
+if ! grep -qxF '.worktrees/' "$exclude_file"; then
+  printf '\n# Local worktrees created by tools/new-worktree\n.worktrees/\n' \
+    >> "$exclude_file"
+fi
+
+mkdir -p "$worktree_root"
 
 git -C "$main_root" fetch upstream --quiet
 

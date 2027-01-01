@@ -26,8 +26,14 @@ branch. They must never appear in upstream pull requests.
   `.scratch/` ticket queue. Do not open PRs from `main`.
 - Create every PR branch fresh from `upstream/main` with
   `tools/new-worktree <branch>` from the primary checkout. It fetches
-  `upstream`, creates the branch and worktree, and symlinks the local
-  setup into the worktree as ignored files.
+  `upstream`, creates the branch and worktree at `.worktrees/<slug>`
+  inside the primary checkout, ensures `.worktrees/` is ignored locally
+  through `.git/info/exclude`, and symlinks the local setup into the
+  worktree as ignored files.
+- Linked worktrees live under `.worktrees/` in the primary checkout. The
+  `.worktrees/` directory is local-only and must never be added to the
+  repository; the branch checked out inside a worktree is committed
+  normally. Create worktrees only through `tools/new-worktree`.
 - `tools/new-worktree` is not symlinked into feature worktrees. From a
   worktree, find the primary checkout path with
   `git worktree list --porcelain` (first `worktree` entry). Do not use

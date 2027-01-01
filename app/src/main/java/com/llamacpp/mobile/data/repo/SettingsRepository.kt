@@ -4,11 +4,14 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.llamacpp.mobile.domain.model.SamplerSettings
 import com.llamacpp.mobile.domain.model.ThemeMode
+import com.llamacpp.mobile.domain.model.ToolCallLimit
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 
@@ -23,6 +26,8 @@ class SettingsRepository(
     private val disabledToolsKey = stringSetPreferencesKey("disabled_tools")
     private val searxngUrlKey = stringPreferencesKey("searxng_url")
     private val onboardingKey = booleanPreferencesKey("onboarding_completed")
+    private val toolCallRoundsKey = intPreferencesKey("tool_call_limit_rounds")
+    private val toolCallUnlimitedKey = booleanPreferencesKey("tool_call_limit_unlimited")
 
     val themeMode: Flow<ThemeMode> = dataStore.data.map { ThemeMode.from(it[themeKey]) }
 
@@ -37,6 +42,21 @@ class SettingsRepository(
 
     /** False until the user has completed first-run setup. */
     val onboardingCompleted: Flow<Boolean> = dataStore.data.map { it[onboardingKey] ?: false }
+
+    /** Global tool-call round limit; keeps the last finite value while unlimited is enabled. */
+    val toolCallLimit: Flow<ToolCallLimit> = dataStore.data.map { prefs ->
+        val rounds = prefs[toolCallRoundsKey]
+            ?.takeIf { ToolCallLimit.isValidRounds(it) }
+            ?: ToolCallLimit.DEFAULT_MAX_ROUNDS
+        ToolCallLimit(
+            unlimited = prefs[toolCallUnlimitedKey] ?: false,
+            maxRounds = rounds,
+        )
+    }
+
+    /** Reads the current tool-call limit, falling back to the default on read failure. */
+    suspend fun currentToolCallLimit(): ToolCallLimit =
+        runCatching { toolCallLimit.first() }.getOrDefault(ToolCallLimit())
 
     /** Last model picked for a server, so onboarding and restarts remember your selection. */
     fun lastModel(serverId: String): Flow<String?> = dataStore.data.map { prefs ->
@@ -96,6 +116,15 @@ class SettingsRepository(
 
     suspend fun setOnboardingCompleted(completed: Boolean) {
         dataStore.edit { it[onboardingKey] = completed }
+    }
+
+    suspend fun setToolCallRounds(rounds: Int) {
+        if (!ToolCallLimit.isValidRounds(rounds)) return
+        dataStore.edit { it[toolCallRoundsKey] = rounds }
+    }
+
+    suspend fun setToolCallUnlimited(unlimited: Boolean) {
+        dataStore.edit { it[toolCallUnlimitedKey] = unlimited }
     }
 
     /** Returns null when the key is absent; throws when present but undecodable. */

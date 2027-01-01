@@ -677,6 +677,7 @@ class ChatViewModel(
         val server = snapshot.server ?: return
         val conversation = chatRepository.conversation(conversationId) ?: return
         val model = snapshot.activeModelId ?: conversation.model ?: return
+        val toolCallLimit = settingsRepository.currentToolCallLimit()
         val enabledToolNames = toolRegistry.all().map { it.name }.filterNot { it in snapshot.disabledTools }.toSet()
         var tools = toolRegistry.definitions(enabledToolNames).takeIf { it.isNotEmpty() }
         val systemPrompt = snapshot.settings.systemPrompt.ifBlank { conversation.systemPrompt }
@@ -701,7 +702,7 @@ class ChatViewModel(
             var lastOutcome: StreamOutcome? = null
             var retriedWithoutTools = false
 
-            while (iterations < MAX_TOOL_ITERATIONS) {
+            while (toolCallLimit.allowsAnotherRound(iterations)) {
                 iterations++
                 val history = chatRepository.messages(conversationId).first()
                 if (history.isEmpty()) break
@@ -784,7 +785,10 @@ class ChatViewModel(
                 }
             }
 
-            if (lastOutcome?.failure == null && lastOutcome?.toolCalls?.isNotEmpty() == true) {
+            if (!toolCallLimit.unlimited &&
+                lastOutcome?.failure == null &&
+                lastOutcome?.toolCalls?.isNotEmpty() == true
+            ) {
                 val history = chatRepository.messages(conversationId).first()
                 if (history.isNotEmpty()) {
                     val request = chatRepository.buildRequest(
@@ -807,7 +811,7 @@ class ChatViewModel(
                     )
                     if (outcome.failure == null && !outcome.answered) {
                         updateIfSelected(conversationId) {
-                            it.copy(error = "Stopped after $MAX_TOOL_ITERATIONS tool calls without a final answer.")
+                            it.copy(error = toolCallLimit.reachedMessage())
                         }
                     }
                 }
@@ -1115,7 +1119,6 @@ class ChatViewModel(
             ?: _state.value.models.firstOrNull()?.id
 
     companion object {
-        private const val MAX_TOOL_ITERATIONS = 12
         private const val SETTINGS_PERSIST_DEBOUNCE_MS = 400L
         private const val ANSWER_PROMOTE_CHARS = 400
 

@@ -101,7 +101,7 @@ fun SettingsScreen(
 
             SectionCard(title = "Tools") {
                 Text(
-                    text = "Web search (DuckDuckGo or SearXNG), webpage reader, weather, Wikipedia, calculator, date & time, on-device Python, and file creation.",
+                    text = "Web search (DuckDuckGo or SearXNG), webpage reader, weather, Wikipedia, calculator, date & time, on-device Python, and file creation. Configure the tool-call round limit or enable Unlimited.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

@@ -7,7 +7,10 @@ import com.llamacpp.mobile.data.tools.ChatTool
 import com.llamacpp.mobile.data.tools.PythonTool
 import com.llamacpp.mobile.data.tools.ToolRegistry
 import com.llamacpp.mobile.data.tools.WebSearchTool
+import com.llamacpp.mobile.domain.model.ToolCallLimit
 import com.llamacpp.mobile.domain.model.baseUrlError
+import com.llamacpp.mobile.domain.model.parseToolCallRounds
+import com.llamacpp.mobile.domain.model.toolCallRoundsError
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -52,12 +55,30 @@ class ToolsViewModel(
     private val _searxngTest = MutableStateFlow(ToolCheckState())
     val searxngTest: StateFlow<ToolCheckState> = _searxngTest.asStateFlow()
 
+    private val _toolCallRounds = MutableStateFlow(ToolCallLimit.DEFAULT_MAX_ROUNDS.toString())
+    val toolCallRounds: StateFlow<String> = _toolCallRounds.asStateFlow()
+
+    private val _toolCallLimitError = MutableStateFlow<String?>(null)
+    val toolCallLimitError: StateFlow<String?> = _toolCallLimitError.asStateFlow()
+
+    private val _toolCallUnlimited = MutableStateFlow(false)
+    val toolCallUnlimited: StateFlow<Boolean> = _toolCallUnlimited.asStateFlow()
+
     private var persistJob: Job? = null
     private var pendingSearxngSave: String? = null
+    private var toolCallPersistJob: Job? = null
+    private var pendingToolCallRounds: Int? = null
+    private var lastFiniteRounds = ToolCallLimit.DEFAULT_MAX_ROUNDS
 
     init {
         viewModelScope.launch {
             _searxngUrl.value = runCatching { settingsRepository.searxngUrl.first() }.getOrDefault("")
+        }
+        viewModelScope.launch {
+            val limit = settingsRepository.currentToolCallLimit()
+            lastFiniteRounds = limit.maxRounds
+            _toolCallRounds.value = limit.maxRounds.toString()
+            _toolCallUnlimited.value = limit.unlimited
         }
     }
 
@@ -66,10 +87,50 @@ class ToolsViewModel(
             pendingSearxngSave = null
             appScope.launch { runCatching { settingsRepository.setSearxngUrl(url) } }
         }
+        pendingToolCallRounds?.let { rounds ->
+            pendingToolCallRounds = null
+            appScope.launch { settingsRepository.setToolCallRounds(rounds) }
+        }
     }
 
     fun setEnabled(name: String, enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setToolEnabled(name, enabled) }
+    }
+
+    fun setToolCallRounds(raw: String) {
+        if (_toolCallUnlimited.value) return
+        _toolCallRounds.value = raw
+        val rounds = parseToolCallRounds(raw)
+        if (rounds == null) {
+            _toolCallLimitError.value = toolCallRoundsError(raw)
+            toolCallPersistJob?.cancel()
+            pendingToolCallRounds = null
+            return
+        }
+        _toolCallLimitError.value = null
+        pendingToolCallRounds = rounds
+        toolCallPersistJob?.cancel()
+        toolCallPersistJob = viewModelScope.launch {
+            delay(400L)
+            settingsRepository.setToolCallRounds(rounds)
+            lastFiniteRounds = rounds
+            if (pendingToolCallRounds == rounds) pendingToolCallRounds = null
+        }
+    }
+
+    fun setToolCallUnlimited(unlimited: Boolean) {
+        _toolCallUnlimited.value = unlimited
+        val pendingRounds = pendingToolCallRounds
+        val restoredRounds = pendingRounds ?: lastFiniteRounds
+        toolCallPersistJob?.cancel()
+        pendingToolCallRounds = null
+        lastFiniteRounds = restoredRounds
+        _toolCallRounds.value = restoredRounds.toString()
+        _toolCallLimitError.value = null
+        viewModelScope.launch {
+            if (pendingRounds != null) settingsRepository.setToolCallRounds(pendingRounds)
+            settingsRepository.setToolCallUnlimited(unlimited)
+        }
     }
 
     fun setSearxngUrl(url: String) {

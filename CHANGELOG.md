@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-30
+
+### Fixed
+
+- **Crash when rendering finished or indented markdown code blocks** (#22, thanks `@altruizine`). Removed redundant outer `horizontalScroll` containers around `MarkdownHighlightedCodeFence` and `MarkdownHighlightedCodeBlock` (which already scroll horizontally internally) while preserving horizontal scrolling for plain streaming code-fence tails, and added Robolectric Compose regression tests.
+
+### Changed
+
+- Updated Gradle (9.9.4), AGP (9.5.3), Kotlin (2.5.0), KSP (2.3.16), Compose BOM (2026.12.00), `androidx.core:core-ktx` (1.20.0), Coil (3.7.0), and Markdown renderer (0.47.0).
+
 ## [0.4.0] - 2026-12-14
 
 ### Added
@@ -245,7 +255,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Subtle haptics while generating (toggleable).
 - GitHub Actions CI and tag-based release workflow.
 
-[Unreleased]: https://github.com/haydenkz/local-chat/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/haydenkz/local-chat/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/haydenkz/local-chat/releases/tag/v0.4.1
 [0.4.0]: https://github.com/haydenkz/local-chat/releases/tag/v0.4.0
 [0.3.1]: https://github.com/haydenkz/local-chat/releases/tag/v0.3.1
 [0.3.0]: https://github.com/haydenkz/local-chat/releases/tag/v0.3.0

@@ -12,7 +12,14 @@ A native Android client for any **OpenAI-compatible AI endpoint** — self-hoste
 - **Streaming chat, Markdown & LaTeX** — smooth incremental streaming with syntax-highlighted fenced code blocks, one-tap code copy, native LaTeX display/inline math rendering, selectable replies, and copy / edit / regenerate per message.
 - **Work log & reasoning** — live status, timer, and verbatim streaming thoughts for reasoning models (`reasoning_content` and `reasoning`); expand to inspect every thought and tool call in order. Includes real-time **Skip** support when the server supports `reasoning_control`.
 - **On-device Python (zero setup)** — runs real CPython 3.14 directly on your phone inside an isolated `:python` process with a 5-second hard timeout, capped output, and restricted imports/filesystem. No Docker or external sandbox required.
-- **Built-in tools** — parallel tool execution with web search (DuckDuckGo with automatic Lite fallback, or your own **SearXNG** instance), SSRF-safe webpage reader (`fetch_url`), weather (Open-Meteo), Wikipedia, calculator, date & time, on-device Python, and downloadable + in-app previewable file creation. Toggle tools individually anytime in **Settings → Tools**.
+- **Built-in tools** — parallel tool execution with web search
+  (DuckDuckGo with automatic Lite fallback, or your own **SearXNG**
+  instance), SSRF-safe webpage reader (`fetch_url`), weather
+  (Open-Meteo), Wikipedia, calculator, date & time, on-device Python,
+  and downloadable + in-app previewable file creation. Toggle tools
+  individually, and configure the tool-call round limit (default 12) or
+  enable **Unlimited** for long research sessions, anytime in **Settings
+  → Tools**.
 - **Vision & file input** — attach up to 4 images (EXIF-aware, tap for full-screen preview) or text/code files per message, plus Android **Share-to-app** intake for text, links, and images.
 - **Background streaming** — a lightweight foreground service keeps long generations alive when switching apps or locking your screen, with a **Stop** button right in the notification.
 - **Sampling & structured output** — system prompt presets, temperature, top-p, penalties, max tokens, seed, stop sequences, reasoning toggle & effort, and validated JSON schema (`response_format`), saved per model.

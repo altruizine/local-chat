@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -27,10 +28,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.llamacpp.mobile.di.AppContainer
+import com.llamacpp.mobile.domain.model.ToolCallLimit
 import com.llamacpp.mobile.ui.appVmFactory
 import com.llamacpp.mobile.ui.components.AppIcons
 import com.llamacpp.mobile.ui.components.LabeledSwitch
@@ -54,6 +57,9 @@ fun ToolsScreen(
     val searxngUrl by vm.searxngUrl.collectAsStateWithLifecycle()
     val searxngError by vm.searxngError.collectAsStateWithLifecycle()
     val searxngTest by vm.searxngTest.collectAsStateWithLifecycle()
+    val toolCallRounds by vm.toolCallRounds.collectAsStateWithLifecycle()
+    val toolCallLimitError by vm.toolCallLimitError.collectAsStateWithLifecycle()
+    val toolCallUnlimited by vm.toolCallUnlimited.collectAsStateWithLifecycle()
     val localNetworkGate = rememberLocalNetworkGate()
 
     Scaffold(
@@ -122,6 +128,37 @@ fun ToolsScreen(
                         onTest = { localNetworkGate(searxngUrl, vm::testSearxng) },
                     )
                 }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            SectionCard(title = "Tool-call limit") {
+                Text(
+                    text = "Maximum number of tool-call rounds a reply may run before the assistant must give a final answer. " +
+                        "One round can include several parallel tool calls, which the work log counts individually. " +
+                        "Enable Unlimited to remove the cap.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = toolCallRounds,
+                    onValueChange = vm::setToolCallRounds,
+                    label = { Text("Maximum rounds (${ToolCallLimit.MIN_ROUNDS}–${ToolCallLimit.MAX_ROUNDS})") },
+                    placeholder = { Text(ToolCallLimit.DEFAULT_MAX_ROUNDS.toString()) },
+                    isError = toolCallLimitError != null,
+                    supportingText = toolCallLimitError?.let { err -> { Text(err) } },
+                    enabled = !toolCallUnlimited,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                )
+                LabeledSwitch(
+                    title = "Unlimited",
+                    description = "Remove the cap and keep calling tools until a final answer or you stop generation.",
+                    checked = toolCallUnlimited,
+                    onCheckedChange = vm::setToolCallUnlimited,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
 
             Spacer(Modifier.height(12.dp))

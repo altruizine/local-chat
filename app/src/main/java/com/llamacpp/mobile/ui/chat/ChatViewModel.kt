@@ -592,7 +592,7 @@ class ChatViewModel(
                     )
                 }
             }
-            chatRepository.insertMessage(
+            chatRepository.insertUserMessage(
                 ChatMessage(
                     conversationId = conversation.id,
                     role = ChatRole.User,
